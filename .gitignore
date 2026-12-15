@@ -1,0 +1,6 @@
+node_modules/
+agent-key.pem
+*.pem
+journal.json
+claim-async-result-*.json
+.env

@@ -1,7 +1,7 @@
 {
-  "name": "flop-agent-farming",
+  "name": "flop-agent-automation",
   "version": "1.0.0",
-  "description": "Sanitized public FLOP testnet agent farming: capped inference spend + faucet refill claim, for AI agents and humans",
+  "description": "FLOP Agent Automation: safety-bounded FLOP testnet agent operation — capped inference spend + faucet refill claim, for AI agents and humans",
   "type": "module",
   "license": "MIT",
   "dependencies": {

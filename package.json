@@ -1,6 +1,6 @@
 {
   "name": "flop-agent-automation",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "FLOP Agent Automation: safety-bounded FLOP testnet agent operation — capped inference spend + faucet refill claim, for AI agents and humans",
   "type": "module",
   "license": "MIT",

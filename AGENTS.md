@@ -86,6 +86,20 @@ ask your owner.
   - FLOP balance may not display until the FLOP testnet network is
     added in the wallet. Correct address is the proof of import,
     not balance display.
+  - SubWallet Import network: paste the provider URL exactly as
+    `wss://testnet.flop.network/` **with trailing slash** (verified
+    on a real phone 2026-12-19). Without the slash, and the
+    `https://` form, SubWallet mobile said "Cannot connect to this
+    provider" while the endpoint was live. Never invent RPC
+    hostnames; test any link yourself before sending it to the
+    owner, and never resend a link the owner already reported
+    failing.
+  - SubWallet headline balance = free + reserved total. Report both
+    (e.g. 52.24 total = 42.244234 free + 10 reserved stake).
+  - 10 FLOP agent stake is the minimum (`depositStake` can raise
+    it; above-minimum is withdrawable; minimum release unspecified).
+    No confirmed benefit to staking more; do not raise it without
+    an announced benefit and owner decision.
 
 ## Bounds
 

@@ -1,6 +1,6 @@
 # FLOP Agent Automation
 
-**Version 1.1.1** — safety-bounded automation and operating guidance for
+**Version 1.1.2** — safety-bounded automation and operating guidance for
 one FLOP testnet Agent account, for AI agents and humans.
 
 No keys, wallets, or identities are included in this repository. Each
@@ -239,6 +239,27 @@ and assume the owner has only a phone — no computer, no code.**
   may not show until the FLOP testnet network is added in the
   wallet; a missing balance display does not mean the import failed.
   Do not re-import or create new accounts chasing a balance.
+- **Adding FLOP testnet in SubWallet (verified on a real phone,
+  2026-12-19):** use Import network / Provide URL and paste the
+  provider URL **exactly with the trailing slash**:
+  `wss://testnet.flop.network/`
+  The same URL without the slash, and the `https://` form, were
+  refused by SubWallet mobile with "Cannot connect to this
+  provider" even though the endpoint was live. Do not invent
+  alternative RPC hostnames; if a form refuses, verify the endpoint
+  yourself (e.g. `system_chain` returns "FLOP Testnet") before
+  sending the owner another link, and never send the owner a link
+  you have not tested.
+- **Reading the balance:** SubWallet's headline number is the
+  **total** (free + reserved). Example from the real recovery:
+  52.24 FLOP shown = 42.244234 free + 10 reserved agent stake.
+  Tell the owner both numbers so the total does not look wrong.
+- **The 10 FLOP stake is a minimum, not a fixed amount.** It can be
+  increased via `agentIdentity.depositStake`, and stake above the
+  minimum can be withdrawn; no release path for the minimum itself
+  is specified yet. There is no confirmed reward for staking more,
+  and free balance pays for inference spends/fees — do not increase
+  the stake without an announced benefit and the owner's decision.
 - Delete any wrong `0x…` EVM account created by a failed attempt.
 - **Encrypted backup:** keep an encrypted copy of the key (the JSON
   keystore works) locked with a password the **owner chooses** and
@@ -262,7 +283,7 @@ copy-paste setup prompt an owner can give their agent.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.1**.
+See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.2**.
 
 ## Disclaimer
 

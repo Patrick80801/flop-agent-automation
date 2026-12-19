@@ -77,7 +77,11 @@ Safety checklist for the human:
   (starting `5…` and starting `1…` — same account) and you confirm
   one matches; a `0x…` address means wrong import, stop. FLOP
   balance may not show until the FLOP network is added — the
-  matching address is the proof. Never screenshot or paste a key
+  matching address is the proof. In SubWallet's Import network,
+  the provider URL must be exactly `wss://testnet.flop.network/`
+  with the trailing slash; SubWallet's headline balance is the
+  free + reserved total, and the 10 FLOP agent stake is a minimum
+  with no confirmed benefit to raising it. Never screenshot or paste a key
   into a website, and never send your agent any password.
 - One account only — multi-accounting can disqualify you.
 - Testnet only; anyone selling "FLOP" is scamming.

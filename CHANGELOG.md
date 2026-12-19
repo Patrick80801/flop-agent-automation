@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.2 — 2026-12-19
+
+- **SubWallet network-add and balance lessons from the same real
+  recovery.** Import network / Provide URL only connected with the
+  provider URL exactly as `wss://testnet.flop.network/` (trailing
+  slash); without it, and with the `https://` form, SubWallet
+  mobile refused with "Cannot connect to this provider" while the
+  endpoint was live. Agents must test links themselves and never
+  invent RPC hostnames or resend a link the owner reported failing.
+- SubWallet's headline balance is free + reserved total (real
+  example: 52.24 = 42.244234 free + 10 reserved stake) — report
+  both numbers to the owner.
+- The 10 FLOP agent stake is a minimum: `depositStake` can raise
+  it and above-minimum stake is withdrawable, but no benefit to
+  staking more is confirmed; keep free balance for spends/fees.
+
 ## 1.1.1 — 2026-12-19
 
 - **Phone-import procedure corrected from a real recovery.** 1.1.0

@@ -52,14 +52,40 @@ ask your owner.
   print, copy, commit, screenshot, or paste it anywhere. Verify
   signer address == expected address before signing; mismatch = stop.
 - Backups are encrypted with a password the owner chooses, tested on
-  the owner's phone. See README "Phone recovery / import" before
-  guiding any wallet import: PEM text is not importable directly;
-  Talisman mobile private-key import is Ethereum/Solana only (pink
-  Polkadot = Substrate, white/black dotted = EVM Polkadot Hub);
-  convert locally to `0x` seed hex or a Polkadot JSON keystore and
-  import into SubWallet (Import account → Private key →
-  Polkadot/Substrate → ed25519), verifying the SS58 address matches
-  exactly before use.
+  the owner's phone.
+- **Phone import: follow README "Phone recovery / import" exactly.**
+  Assume the owner is phone-only, non-technical: exact app names and
+  button labels (never logo colours), one step at a time, verify a
+  wallet's import capability BEFORE telling the owner to install it.
+  Verified 2026-12-19:
+  - PEM text is not importable directly into any wallet app.
+  - Talisman mobile private-key import is Ethereum/Solana only and
+    it has no JSON import — it cannot take this key at all (pink
+    Polkadot = Substrate, white/black dotted = EVM Polkadot Hub;
+    neither helps).
+  - SubWallet mobile "Import from private key" treats a `0x` 64-hex
+    seed as an Ethereum key and yields a wrong `0x…` EVM address.
+    Do NOT use that route. Correct SubWallet route: **Import
+    account → Import from JSON file** with a Polkadot.js JSON
+    keystore (ed25519 type embedded) + file password. Official
+    listing: "SubWallet - Polkadot Wallet", developer CDM SOFTWARE
+    DEVELOPMENT COMPANY LIMITED.
+  - Nova Wallet route: **Import Wallet → Raw seed → top-right
+    settings → Edwards (ed25519, alternative)**, then paste the
+    seed. Official listing: "Nova Polkadot Wallet", developer
+    Novasama Technologies.
+  - Before import, compute and give the owner BOTH expected SS58
+    forms (prefix 42 starting `5…`, prefix 0 starting `1…` — same
+    account); owner confirms a match with either. A `0x…` address =
+    wrong import: stop, and delete that EVM account after the
+    correct import.
+  - Deliver encrypted JSON/backup files as files; reveal file
+    passwords/seeds only on the owner's phone after they enter a
+    password they chose. Never raw secrets in plain chat; never ask
+    for the owner's password.
+  - FLOP balance may not display until the FLOP testnet network is
+    added in the wallet. Correct address is the proof of import,
+    not balance display.
 
 ## Bounds
 

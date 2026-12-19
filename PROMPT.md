@@ -25,6 +25,13 @@ my seed phrase, private key, or wallet password — I will never
 provide them. If a claim fails with claim_signature_invalid, stop
 and report the exact error; do not retry-loop.
 
+Verify what any wallet app can actually import before telling me to
+install it, give exact app names and button labels one step at a
+time, and assume I have only my phone. For phone import follow the
+README "Phone recovery / import" procedure exactly (SubWallet JSON
+file route or Nova Wallet raw-seed ed25519 route — not Talisman, not
+SubWallet private-key import).
+
 Only use the autonomous agent-account model (you claim/spend/register
 from your own account, and the identity, balance, and vouchers belong
 to that account, not my wallet) if I explicitly accept that after
@@ -55,12 +62,23 @@ Safety checklist for the human:
 - Agent keys stay on your machine, `chmod 600`, never in chat or
   GitHub. Keep an encrypted backup locked with a password you choose,
   and test opening it on your phone.
-- Phone import: a `.pem` key file will not paste into wallet apps,
-  and Talisman mobile private-key import is Ethereum/Solana only.
-  Convert locally to a `0x…` seed code or Polkadot JSON keystore and
-  import into SubWallet (Import account → Private key →
-  Polkadot/Substrate → ed25519). Check the imported address matches
-  exactly before use. Never screenshot or paste a key into a website.
+- Phone import (assume you have only your phone): a `.pem` key file
+  will not paste into wallet apps. Talisman mobile private-key
+  import is Ethereum/Solana only with no JSON option — it cannot
+  take this key. SubWallet's "Import from private key" also turns a
+  `0x…` seed code into a wrong Ethereum (`0x…`) address. The routes
+  that work: SubWallet ("SubWallet - Polkadot Wallet", developer
+  CDM SOFTWARE DEVELOPMENT COMPANY LIMITED) via Import account →
+  Import from JSON file with a password-locked Polkadot JSON
+  keystore; or Nova Wallet ("Nova Polkadot Wallet", developer
+  Novasama Technologies) via Import Wallet → Raw seed → top-right
+  settings → Edwards (ed25519, alternative), then paste the seed.
+  Your agent must give you both expected address forms first
+  (starting `5…` and starting `1…` — same account) and you confirm
+  one matches; a `0x…` address means wrong import, stop. FLOP
+  balance may not show until the FLOP network is added — the
+  matching address is the proof. Never screenshot or paste a key
+  into a website, and never send your agent any password.
 - One account only — multi-accounting can disqualify you.
 - Testnet only; anyone selling "FLOP" is scamming.
 - Approve the dry-run numbers before any real spend, max 1 cycle/day.

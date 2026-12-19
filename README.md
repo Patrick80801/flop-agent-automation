@@ -1,6 +1,6 @@
 # FLOP Agent Automation
 
-**Version 1.1.0** — safety-bounded automation and operating guidance for
+**Version 1.1.1** — safety-bounded automation and operating guidance for
 one FLOP testnet Agent account, for AI agents and humans.
 
 No keys, wallets, or identities are included in this repository. Each
@@ -143,49 +143,116 @@ and claim land together instead of waiting hours between them.
 ## Phone recovery / import (no computer assumed)
 
 If the owner needs the agent account on their phone — for example to
-hold the key themselves — read this before touching any wallet app.
-These steps come from a real recovery on 2026-12-19.
+hold the key themselves — follow this procedure exactly. It comes
+from a real recovery on 2026-12-19, including the wrong turns. The
+goal is that no owner has to suffer trial-and-error: **verify what a
+wallet app can actually import BEFORE telling the owner to install
+it, give exact app names (never logo colours), one step at a time,
+and assume the owner has only a phone — no computer, no code.**
 
-- The agent key file (`agent-key.pem`, a PKCS#8 PEM) is **not accepted
-  directly** by wallet apps. Pasting the PEM text into an import box
-  gives "invalid private key". That does not mean the key is wrong; it
-  is the wrong format for the box.
-- **Talisman mobile cannot import this key.** Its "Import private key"
-  screen accepts only **Ethereum** and **Solana** keys. Searching its
-  chain list shows two entries both named "Polkadot": the **pink
-  Polkadot** is the Substrate account type, while the **white/black
-  dotted Polkadot** is the Ethereum-style Polkadot Hub entry. Even the
-  pink one does not make Talisman mobile accept a Substrate private
-  key — do not keep retrying there, and never import it as Ethereum or
-  Solana (wrong account).
-- Convert locally, on a device the owner controls, to a form a
-  Polkadot wallet accepts:
-  - the raw Ed25519 seed as `0x` + 64 hex characters (the last 32
-    bytes of the PEM's decoded PKCS#8 structure), or
-  - a Polkadot.js JSON keystore (version 3, ed25519) encrypted with a
-    password the owner chooses.
-  Conversion must happen locally/offline. Never paste the key, seed,
-  or PEM into a website, chat, or "converter" service, and never
-  screenshot it.
-- Import into **SubWallet** on Android: install **"SubWallet -
-  Polkadot Wallet"** from Google Play (developer: **CDM SOFTWARE
-  DEVELOPMENT COMPANY LIMITED** — check the name and developer match
-  before installing; ignore lookalike apps). Then:
-  **Import account → Private key → Polkadot/Substrate → ed25519** (if
-  asked), and paste the `0x…` seed code. Or import the JSON keystore
-  file with its password.
-- **Verify before use:** the imported SS58 address must match the
-  expected agent address **exactly**, character for character. If it
-  differs, stop — it imported the wrong way. The wallet may not show
-  a FLOP testnet balance until that network is added; the account is
-  still the same.
-- **Encrypted backup:** keep an encrypted copy of the key (for example
-  the JSON keystore, or an encrypted file) locked with a password the
-  **owner chooses** and writes on paper. Test that the password opens
-  the backup on the owner's phone before relying on it — a backup
-  whose password is forgotten or whose unlocker fails on the phone is
-  not a backup. Keep the paper offline; never send the password or
-  key through chat.
+### Step 0: agree ownership and expected address first
+
+- Before creating any agent account, tell the owner plainly who will
+  own the identity, balance, and vouchers under each model (see
+  above) and get explicit acceptance. Never silently substitute a
+  different account for the one the owner gave you.
+- Before any import, compute the account's address in **both** SS58
+  forms and give both to the owner:
+  - generic Substrate format (prefix 42, starts with `5…`), and
+  - Polkadot format (prefix 0, starts with `1…`).
+  These are the **same account** written two ways. The wallet may
+  show either form; a match with either one means the import is
+  correct. A `0x…` address means the import went wrong (Ethereum
+  account) — stop, do not use it.
+
+### What does NOT work (verified 2026-12-19 — do not retry)
+
+- Pasting the agent key file (`agent-key.pem`, PKCS#8 PEM text) into
+  any wallet import box: "invalid private key". The key is fine; the
+  format is wrong for wallet apps.
+- **Talisman mobile cannot import this key at all.** Its "Import
+  private key" screen accepts only **Ethereum** and **Solana** keys,
+  and it has **no "Import via JSON" option** (its options are import
+  phrase, connect Ledger, import private key, watched account).
+  Searching its chain list shows two entries both named "Polkadot":
+  the **pink Polkadot** is the Substrate account type, the
+  **white/black dotted Polkadot** is the Ethereum-style Polkadot Hub
+  entry — but neither makes Talisman mobile accept a Substrate
+  private key. Do not send the owner there for this.
+- **SubWallet mobile "Import from private key" is also the wrong
+  route for this key.** Pasting the raw seed as `0x` + 64 hex makes
+  SubWallet treat it as an **Ethereum** key and produce a `0x…` EVM
+  address — not the ed25519 Substrate account. There is no network /
+  account-type selector on that screen. If the owner already did
+  this, that `0x…` account is useless for FLOP: delete it from
+  SubWallet after the correct import below so it cannot be confused
+  with the real account.
+
+### Correct route A: SubWallet via JSON file
+
+1. Agent prepares a **Polkadot.js JSON keystore** (version 3,
+   `ed25519` type embedded in the file, so the wallet cannot mistake
+   it for Ethereum) encrypted with a file password. Verify locally
+   that restoring the JSON with that password reproduces the exact
+   expected address in both SS58 forms before sending anything.
+2. Deliver the **encrypted** JSON file to the owner (it is safe to
+   send as a file; it is useless without its password). Deliver the
+   file password through a channel only the owner can open — for
+   example a local unlock box/page where the owner enters a password
+   **they chose** and only then sees the file password on their own
+   phone. Never send a raw key, seed, or password in plain chat, and
+   never ask the owner to send their chosen password to you.
+3. Owner installs the official app: **"SubWallet - Polkadot Wallet"**
+   on Google Play, developer **CDM SOFTWARE DEVELOPMENT COMPANY
+   LIMITED**
+   (https://play.google.com/store/apps/details?id=app.subwallet.mobile).
+   Give the exact name and developer; ignore lookalike apps.
+4. In SubWallet: **Import account → Import from JSON file**, choose
+   the downloaded file, enter the file password when asked. If a
+   "migrate to unified account" prompt appears, tap **Cancel** —
+   it is not needed for this import.
+5. Owner checks the shown address against the two expected forms
+   from Step 0 and confirms the match to the agent.
+
+### Correct route B: Nova Wallet via raw seed
+
+1. Owner installs the official app: **"Nova Polkadot Wallet"** on
+   Google Play, developer **Novasama Technologies**
+   (https://play.google.com/store/apps/details?id=io.novafoundation.nova.market).
+2. In Nova: **Import Wallet → Raw seed**.
+3. **Before pasting anything**, tap the settings/gear icon at the
+   **top right** of the raw-seed screen and set the type to
+   **Edwards (ed25519, alternative)**. This step is the whole point:
+   the default type produces a different address from the same seed.
+4. Paste the raw Ed25519 seed as `0x` + 64 hex characters (the last
+   32 bytes of the PEM's decoded PKCS#8 structure), delivered to the
+   owner the same protected way as in Route A — shown only on the
+   owner's phone after they enter a password they chose, never in
+   plain chat, never screenshotted, never pasted into a website or
+   "converter" service.
+5. Owner checks the shown address against the two expected forms
+   from Step 0 and confirms the match.
+
+### After import
+
+- **Correct address = successful import.** The FLOP testnet balance
+  may not show until the FLOP testnet network is added in the
+  wallet; a missing balance display does not mean the import failed.
+  Do not re-import or create new accounts chasing a balance.
+- Delete any wrong `0x…` EVM account created by a failed attempt.
+- **Encrypted backup:** keep an encrypted copy of the key (the JSON
+  keystore works) locked with a password the **owner chooses** and
+  writes on paper, kept offline. Test that the password actually
+  opens the backup on the owner's phone before relying on it — a
+  backup whose password is forgotten, or whose unlocker fails on the
+  phone, is not a backup. If an old backup will not open, say so
+  plainly and make a fresh one with a new owner-chosen password;
+  do not keep guessing at the old password.
+- Communicate like the owner is phone-only and non-technical: exact
+  app names and button labels, one step at a time, wait for their
+  confirmation before the next step, and verify every claim about
+  what a wallet supports before stating it — a confident wrong
+  instruction costs the owner far more than a checked one.
 
 ## For AI agents
 
@@ -195,7 +262,7 @@ copy-paste setup prompt an owner can give their agent.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.0**.
+See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.1**.
 
 ## Disclaimer
 

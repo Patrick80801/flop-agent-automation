@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.1 — 2026-12-19
+
+- **Phone-import procedure corrected from a real recovery.** 1.1.0
+  still told owners to paste a `0x…` seed into SubWallet's private-key
+  import; in reality SubWallet mobile treats that as an Ethereum key
+  and produces a wrong `0x…` EVM address, with no account-type
+  selector. README/AGENTS.md/PROMPT.md now give the verified routes
+  only: SubWallet via **Import from JSON file** (Polkadot.js JSON
+  keystore, ed25519 embedded, file password) or Nova Wallet via
+  **Raw seed → top-right settings → Edwards (ed25519, alternative)**.
+  Talisman mobile (Ethereum/Solana private-key import only, no JSON
+  option) is explicitly ruled out.
+- Added owner-communication rules so owners do not suffer
+  trial-and-error: agree ownership and get explicit acceptance
+  before creating any account; verify wallet capability before
+  directing an install; exact official Play listings/developers for
+  SubWallet and Nova; give both expected SS58 forms (prefix 42
+  `5…`, prefix 0 `1…`) before import and treat a `0x…` address as a
+  wrong import to stop and delete; phone-only, one step at a time,
+  exact names not logo colours; owner-chosen passwords never sent
+  in chat, encrypted JSON/backup delivery; FLOP balance may not
+  show until the network is added — correct address is the proof.
+
 ## 1.1.0 — 2026-12-19
 
 - **Ownership correction (important):** 1.0.0 taught that the agent

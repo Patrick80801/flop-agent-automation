@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.3 — 2026-12-19
+
+- Added the exact password-handoff route used in the real
+  recovery: owner-chosen password stays on the owner's phone, only
+  a P-256 public code derived from it crosses chat, the agent
+  encrypts a random keystore file password to that code
+  (ECDH → HKDF-SHA256 → AES-256-GCM), and the owner's phone
+  decrypts it locally. Secure Vault passwords cannot be read back
+  to encrypt with.
+
 ## 1.1.2 — 2026-12-19
 
 - **SubWallet network-add and balance lessons from the same real

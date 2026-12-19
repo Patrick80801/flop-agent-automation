@@ -1,6 +1,6 @@
 # FLOP Agent Automation
 
-**Version 1.1.2** — safety-bounded automation and operating guidance for
+**Version 1.1.3** — safety-bounded automation and operating guidance for
 one FLOP testnet Agent account, for AI agents and humans.
 
 No keys, wallets, or identities are included in this repository. Each
@@ -214,6 +214,31 @@ and assume the owner has only a phone — no computer, no code.**
 5. Owner checks the shown address against the two expected forms
    from Step 0 and confirms the match to the agent.
 
+#### Password handoff (exact route, verified 2026-12-19)
+
+The owner-chosen password never leaves the owner's phone, and the
+agent never learns it. Only a public code crosses chat:
+
+1. Owner types a new backup password twice into a local widget
+   (no network, no external scripts). The widget derives a P-256
+   keypair deterministically from that password (PBKDF2 → seed →
+   private scalar) and shows a public code
+   (`FLOPJSON1:<base64url public point>`). Owner pastes only that
+   code to the agent.
+2. Agent generates a random file password, creates the JSON
+   keystore locked with it, verifies restore reproduces the exact
+   address in both SS58 forms, then encrypts the file password to
+   the owner's public code (ECDH → HKDF-SHA256 → AES-256-GCM).
+3. Agent sends the JSON file plus a second local widget holding
+   only the encrypted blob. Owner enters their chosen password;
+   the widget re-derives the private key locally and shows the
+   file password only on the owner's phone, for the SubWallet
+   JSON import.
+4. Owner writes their chosen password on paper, offline. Secure
+   Vault passwords cannot be read back to encrypt with — do not
+   try. If the chosen password is forgotten, make a fresh backup;
+   never guess.
+
 ### Correct route B: Nova Wallet via raw seed
 
 1. Owner installs the official app: **"Nova Polkadot Wallet"** on
@@ -283,7 +308,7 @@ copy-paste setup prompt an owner can give their agent.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.2**.
+See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.3**.
 
 ## Disclaimer
 

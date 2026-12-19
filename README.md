@@ -1,6 +1,6 @@
 # FLOP Agent Automation
 
-**Version 1.1.3** — safety-bounded automation and operating guidance for
+**Version 1.1.4** — safety-bounded automation and operating guidance for
 one FLOP testnet Agent account, for AI agents and humans.
 
 No keys, wallets, or identities are included in this repository. Each
@@ -239,6 +239,32 @@ agent never learns it. Only a public code crosses chat:
    try. If the chosen password is forgotten, make a fresh backup;
    never guess.
 
+#### If the owner's browser cannot download the JSON
+
+Some in-app browsers refuse file downloads ("unable to
+download"). Ranked workarounds, all keeping the JSON
+password-locked:
+
+1. **QR import (no download):** SubWallet has Import account →
+   Import by QR code. A ~500-byte keystore fits easily in a QR.
+   Encode the exact JSON text, verify by decoding and diffing
+   before sending, send as a normal image. Owner scans it
+   (second screen, or scan-from-image if offered), enters the
+   file password, cancels unified-account migration, confirms
+   the address form.
+2. **Client-side file creation:** a local widget/page (no
+   network) embedding the encrypted JSON; a button creates the
+   file on the phone itself via Blob + `a.download`, so nothing
+   downloads from a server. Open in the phone's real browser if
+   the in-app browser blocks blob downloads too.
+3. **Copy-paste:** widget Copy button with the exact JSON text;
+   owner pastes into a file manager/text editor, saves as
+   `flop-agent-account.json`, imports from file, clears
+   clipboard after.
+
+Never fall back to email/relay/GitHub/plain chat text for the
+keystore. Report which route worked.
+
 ### Correct route B: Nova Wallet via raw seed
 
 1. Owner installs the official app: **"Nova Polkadot Wallet"** on
@@ -308,7 +334,7 @@ copy-paste setup prompt an owner can give their agent.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.3**.
+See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.4**.
 
 ## Disclaimer
 

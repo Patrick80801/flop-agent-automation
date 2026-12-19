@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.4 — 2026-12-19
+
+- Added ranked workarounds when the owner's in-app browser
+  refuses JSON downloads: SubWallet QR import of the
+  password-locked keystore, client-side Blob file creation on
+  the phone, and copy-paste into a .json file. No
+  email/relay/GitHub fallback for the keystore.
+
 ## 1.1.3 — 2026-12-19
 
 - Added the exact password-handoff route used in the real

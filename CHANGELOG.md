@@ -1,5 +1,54 @@
 # Changelog
 
+## 1.2.0 — 2026-12-19
+
+Method upgrade from a full day of real failures and recoveries
+(ownership, starter congestion, miner disconnect, exact-total
+approval). Documentation and code guards together:
+
+- **Step one first:** verify the starter claim under current
+  congestion before teaching the full sequence. Faucet is API-only
+  (no claim button); async queue claim (`async: true` + receipt
+  status poll) over retries; `/limits` congestion pre-check
+  (`queue.waiting` / `pendingGrants`) and defer instead of burning
+  attempts; shared-IP wall (3 grants/day/IP, `ip_daily_budget` hard
+  stop); owner-device claim and FLOP Chat starter pool as in-rules
+  workarounds. No second starter; sending FLOP to a fresh account
+  kills starter eligibility. Refill only after settled
+  `minerPaid >= 0.425`, clock = previous grant + 24h.
+- **Spending guards:** escrow floor 0.500 at 85% miner share for the
+  0.425 gate, planned 0.505, cap 0.51; routes rotate so dry-run
+  re-poll for `minEscrow <= 0.51`, never chase 1.1+ escrow when the
+  balance cannot survive failure; miner paid history is not
+  protection; exclude a miner after an identical mid-session
+  disconnect failure (two-case pattern, flop-labs/network#4065).
+- **Exact-total approval, enforced in code:** owner approves exact
+  escrow+fee total in their own chat (relayed approval is not owner
+  approval). `spend.mjs --execute` now requires
+  `--approved-total=<FLOP>` and aborts before signing/broadcast if
+  live escrow+fee exceeds it (quote, open-validation, and broadcast
+  checks; exact decimal parsing, no floats). Dry run prints the exact
+  total and command. `--exclude-miner=<SS58>` (repeatable) /
+  `FLOP_EXCLUDED_MINERS` filters excluded miners in discovery.
+- **`claim.mjs` hardened:** `/limits` congestion pre-check with
+  defer exit (defaults `queue.waiting >= 68` /
+  `pendingGrants >= 218`, env-overridable, fail-closed), one async
+  claim attempt per run (no busy-retry loop), distinct hard-stop exit
+  codes (`ip_daily_budget`, `chat_challenge`, unknown, busy), and a
+  `--dry` mode (pre-check + signer match, no claim POST).
+- **Failed settlement:** no second spend, no refill; recovery quote
+  and exact-total approval before paying (recovery can exceed
+  escrow); escrow may return after expiry/close — read-only
+  post-expiry recheck with exact numbers.
+- **Verification:** settlement and voucher on finalized chain state;
+  tiny-voucher anomaly (~0.00008286 units vs expected 0.505, seen
+  twice) reported scaled, refill gated on `minerPaid` not voucher
+  size; balance reported free + reserved = total; stake minimum is
+  a floor, not a target. Screenshots/exact numbers as evidence;
+  congestion numbers decide timing; phone-only owner, one step at a
+  time; no account/method/beneficiary substitution without telling
+  the owner first.
+
 ## 1.1.5 — 2026-12-19
 
 - **Correction:** 1.1.4 suggested SubWallet QR import of the

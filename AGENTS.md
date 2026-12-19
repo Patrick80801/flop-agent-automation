@@ -16,6 +16,14 @@ ask your owner.
   registration.** Before setup, tell the owner plainly which account
   will hold the identity, balance, and vouchers under each model, and
   get their explicit choice.
+- **No substitution without telling the owner first.** Changing the
+  account, method, or beneficiary mid-setup is a new decision, not an
+  implementation detail (owner wallet ↔ agent account, owner-device
+  signing ↔ agent-host signing, one import route → another). Tell the
+  owner plainly what changes and who owns what afterwards, and get an
+  explicit choice. Approval for one setup does not carry to another;
+  silence is not approval. Ownership follows the claiming/spending
+  account, whatever address was "recorded" elsewhere.
 - **Recommended — owner-owned model:** owner claims the starter grant
   to the owner wallet; owner registers/stakes from the owner wallet;
   owner signs `flopSessionKeys.createSession` delegating your account
@@ -41,6 +49,49 @@ ask your owner.
   them as owner-owned automation.
 - Do not register a second agent to "fix" ownership without FLOP team
   guidance.
+
+
+## Starter grant: prove step one first
+
+- **Verify the starter claim works under current conditions before
+  teaching the full sequence.** Check live congestion first, confirm
+  the chosen claim path is viable for the chosen account right now,
+  teach step one only, and wait for proof the grant landed (finalized
+  balance change) before teaching step two. Under congestion the
+  starter claim is the hard part; every later step depends on it.
+- **One starter, ever.** No second starter grant, no fresh account to
+  obtain another, no retry on a different account around a refusal.
+- **Never send FLOP to a fresh account to "prime" it.** A non-empty
+  wallet can lose starter eligibility; the starter must be the first
+  funds in, claimed by the account meant to own it.
+- **Refill rule.** Earned only by a settled spend with
+  `minerPaid >= 0.425` FLOP. Clock = previous grant time + 24h (not
+  calendar day, not spend time). Below gate or clock not run out: no
+  claim; report exact `minerPaid` and earliest refill time.
+
+## Claiming under congestion
+
+- Faucet is API-only: no claim button, no wallet-connect. Any site or
+  bot offering a "claim button" is not the faucet.
+- **Pre-check congestion before every claim.** Read live `/limits`,
+  record exact `queue.waiting` / `pendingGrants` with the time. Those
+  numbers decide timing: backlog → defer and re-check read-only later.
+  Do not burn attempts retrying into congestion; never describe
+  conditions as "busy"/"quiet" without the numbers.
+  `claim.mjs` does this pre-check and defers (exit 10) at
+  `queue.waiting >= 68` or `pendingGrants >= 218` by default.
+- **Async queue is the default.** Submit `async: true`, keep the
+  receipt, poll status. One submission, then polls. Unknown outcome:
+  reconcile from status/chain first, never submit a second claim blind.
+- **Shared-IP budget: 3 grants/day/IP.** A shared agent host may find
+  it spent by others; that is timing, not a reason for accounts or IP
+  changes. Workarounds in order: wait for reset; owner claims on
+  owner's own device/IP; official FLOP Chat starter pool (separate
+  pool — Chat tab, smallest model) if currently available, terms
+  verified in the official interface first. No VPN/IP rotation.
+- Refusals: `faucet_busy` → wait stated `retryAfterSeconds`, later run
+  re-checks `/limits` first; `ip_daily_budget` / `unknown` / chat
+  challenge → hard stop, report exact error + congestion numbers.
 
 ## Secrets
 
@@ -110,24 +161,79 @@ ask your owner.
 - Verify chain genesis before signing:
   `0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800`
 - Independent miner only; never the owner's own accounts.
-- Miner filter: finalized settlement history, ≥5 completed, ≥80% paid.
+- Miner filter (entry screen only): finalized settlement history,
+  ≥5 completed, ≥80% paid. **History is not protection** — a clean
+  record can still fail to settle; never quote it as a guarantee.
+- **Exclude after an identical disconnect failure.** If a miner fails
+  with a mid-session disconnect / unknown settlement and the same
+  pattern is already on record for that miner (two-case pattern,
+  flop-labs/network#4065), exclude it permanently via
+  `--exclude-miner=<SS58>` / `FLOP_EXCLUDED_MINERS`. Do not re-test it
+  with real escrow, even if it is the cheapest or only route.
+- **Routes rotate; dry-run results expire.** Re-poll dry runs close to
+  approval and before executing. Only `minEscrow <= 0.51` routes are
+  usable. If only ~1.1+ escrow routes quote, wait and re-poll — never
+  chase them, never raise the cap in the moment. A route the balance
+  cannot survive losing is not a route.
+- **Escrow sizing.** Floor 0.500 FLOP (85% miner share pays exactly
+  the 0.425 refill gate, zero margin); planned 0.505 (≈0.429
+  minerPaid); cap 0.51. Never plan below 0.505.
 - Check live faucet `/limits` before quoting grant/refill amounts;
   they change.
 
 ## Daily cycle (autonomous model scripts)
 
-1. `node spend.mjs` (dry run) — confirm a quotable miner and sane fee.
-2. Show the owner the miner, escrow, and fee. Wait for explicit human
-   approval before executing anything.
-3. `node spend.mjs --execute` — one attempt only. No retries that
-   re-open a session.
-4. Verify on finalized chain: miner paid at/above the live refill
-   gate, voucher issued to the payer.
-5. After the rolling 24h refill window opens: `node claim.mjs`
-   (bounded `faucet_busy` retries only).
+1. `node spend.mjs --dry` (dry run is the default) — confirm a
+   quotable miner under the Bounds rules and a sane fee. It prints the
+   exact escrow+fee total.
+2. Quote the owner miner, escrow, fee, and **exact total debit**. The
+   owner approves that exact total **in the owner's own chat/session**.
+   Relayed/second-hand approval is not owner approval. No approval, no
+   execution.
+3. `node spend.mjs --execute --approved-total=<exact total>` — one
+   attempt only. The script aborts before signing if live escrow+fee
+   exceeds the approved total by any amount; then re-dry-run and get
+   fresh approval. Never sign first and explain after.
+4. Verify on finalized chain, both halves: settlement (`minerPaid`
+   vs the 0.425 gate) and voucher issued to the payer, exact amount
+   and units. Neither substitutes for the other; neither is verified
+   from a gateway response alone.
+   - **Tiny-voucher anomaly:** a voucher can appear scaled far below
+     the spend (observed ≈0.00008286 against 0.505 escrow, twice).
+     Report it exactly as issued, scaled, labelled anomalous; never
+     present it as worth the escrow. Refill is gated by `minerPaid`,
+     not voucher face amount.
+5. After the refill window opens (previous grant + 24h):
+   `node claim.mjs` — congestion pre-check, then one async attempt.
 6. Report: spent, miner paid, voucher, claimed, free/reserved
    balance, agent status (Pending/Active), errors — and which account
    holds them.
+
+
+## Failed or unknown settlement
+
+- **Stop the cycle.** No second spend, no refill claim. Preserve
+  evidence: channel/session IDs, miner, escrow, fee, timestamps,
+  exact error, screenshots.
+- **Recovery quote before any recovery transaction.** Exact cost
+  first, owner approval of that exact total (Daily cycle rules).
+  Recovery can cost more than the escrow at stake; never auto-pay,
+  never sign on an estimate.
+- **Wait for expiry, then recheck read-only.** After channel expiry,
+  re-read finalized state: channel status, escrow returned or not,
+  free/reserved, voucher existence. Escrow may return after
+  expiry/close — do not report it lost or recovered until the chain
+  shows which. The recheck signs and spends nothing.
+- Exclude the miner (Bounds) if the failure matches the identical
+  disconnect pattern, and say so in the report.
+- **Evidence is screenshots and exact numbers.** Congestion
+  (`queue.waiting`, `pendingGrants`), miner, escrow, fee, approved
+  total, `minerPaid`, voucher as issued, free/reserved/total, agent
+  status, timestamps, finalized-or-not. Congestion numbers decide
+  timing; impressions decide nothing.
+- **Phone-only owner: one step at a time.** One step, wait for
+  confirmation (screenshot or exact number/label), then next. Never
+  send the whole sequence at once; never ask the owner to debug.
 
 ## Stop and report on
 

@@ -3,24 +3,114 @@
 // offer + guarded single opening); all signing/broadcast via official
 // @flop-labs/sdk 0.17.0 + @polkadot packages. Your key is loaded
 // in-memory from FLOP_KEY_PEM and never written anywhere.
-// Modes: --dry (discovery + history + quote, no signer, no spend)
-//        --execute (one capped session; stops after one attempt)
+// Modes: --dry (discovery + history + quote, no signer, no spend;
+//               prints the exact total for the owner to approve)
+//        --execute --approved-total=<FLOP> (one capped session; stops
+//               after one attempt; aborts before signing/broadcast if
+//               escrow+fee exceeds the exact total the owner approved)
+// Lesson behind --approved-total: a verbal "spend about X" is not a
+// guard. The owner approves one exact escrow+fee total from a dry run,
+// and this script enforces that number in code at quote time, again
+// when the open extrinsic is validated, and again in the broadcast
+// fee check — if the fee moved above the approved total, nothing is
+// signed. Re-run --dry and get a fresh approval instead of widening.
+// Excluded miners: --exclude-miner=<SS58> (repeatable) and/or env
+// FLOP_EXCLUDED_MINERS=<SS58,SS58,...>. Exclude a miner after an
+// identical mid-session disconnect failure: a miner that drops the
+// session the same way twice has told you what it will do a third
+// time, and each retry locks escrow in an unsettled channel.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { ApiPromise, WsProvider } from '@polkadot/api';
-import { Keyring } from '@polkadot/keyring';
-import { cryptoWaitReady, decodeAddress } from '@polkadot/util-crypto';
-import { u8aToHex, hexToU8a } from '@polkadot/util';
-import { computeChannel, runDirectSession, getDirectSessionDiagnostics, getFlopNetworkProfile } from '@flop-labs/sdk';
 
-const PAYER = process.env.FLOP_AGENT_ADDRESS; if (!PAYER) { console.error('Set FLOP_AGENT_ADDRESS to YOUR agent address'); process.exit(2); }
 const GENESIS = '0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const RAW = 10n ** 18n;
 const ESCROW_MAX = 510000000000000000n;      // 0.51 FLOP hard cap
 const TARGET_MINER = 429250000000000000n;    // aim miner receives >=0.44 (gate is 0.425)
 const FEE_CEILING = 1250000000000000000n;    // 1.25 FLOP: 2026-12-14 congestion fee ~1.16, cycle still nets ~+8.3 after refill
-const MODE = process.argv.includes('--execute') ? 'execute' : 'dry';
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const flop = (raw) => (Number(BigInt(raw)) / 1e18).toFixed(6);
+
+// Exact decimal FLOP -> raw BigInt. No float anywhere: "1.1" through
+// Number would silently become 1.1000000000000000888... and the guard
+// would enforce a number nobody approved. Strict shape on purpose:
+// digits, optional fraction of 1-18 digits. No sign, no exponent, no
+// commas, no bare ".5" — anything ambiguous is rejected, not guessed.
+function parseFlopDecimal(s) {
+  const m = /^(0|[1-9]\d*)(?:\.(\d{1,18}))?$/.exec(String(s).trim());
+  if (!m) return null;
+  const raw = BigInt(m[1]) * RAW + BigInt((m[2] || '').padEnd(18, '0') || '0');
+  return raw > 0n ? raw : null;
+}
+// Exact raw BigInt -> decimal string (full 18dp precision, trailing
+// zeros trimmed). This is the string the owner approves and passes
+// back via --approved-total, so it must round-trip exactly.
+function formatRawExact(raw) {
+  const v = BigInt(raw);
+  const whole = v / RAW, frac = String(v % RAW).padStart(18, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : String(whole);
+}
+
+// ---- argument parsing (pure, before any import/network/key access,
+// so --help and approval mistakes fail fast and touch nothing) ----
+const USAGE = `Usage:
+  node spend.mjs --dry [--exclude-miner=<SS58>]...
+      Discovery + history filter + quote. No signer, no spend.
+      Prints the exact escrow+fee total to approve.
+  node spend.mjs --execute --approved-total=<FLOP> [--exclude-miner=<SS58>]...
+      One capped session. --approved-total is the exact escrow+fee
+      total the owner approved from a dry run (decimal FLOP, e.g.
+      1.666851). Aborts before signing/broadcast if the live
+      escrow+fee exceeds it.
+Env: FLOP_AGENT_ADDRESS (required), FLOP_KEY_PEM (execute only),
+     FLOP_EXCLUDED_MINERS (comma-separated SS58 list to never use)`;
+const argv = process.argv.slice(2);
+if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }
+let MODE = 'dry', approvedTotalRaw = null, seenDry = false;
+const excludedMinerArgs = [];
+for (const a of argv) {
+  if (a === '--dry') { if (MODE === 'execute') { console.error('Pass only one of --dry / --execute'); process.exit(2); } seenDry = true; MODE = 'dry'; }
+  else if (a === '--execute') { if (seenDry) { console.error('Pass only one of --dry / --execute'); process.exit(2); } MODE = 'execute'; }
+  else if (a.startsWith('--approved-total=')) {
+    approvedTotalRaw = parseFlopDecimal(a.slice('--approved-total='.length));
+    if (approvedTotalRaw === null) {
+      console.error(`Invalid --approved-total value "${a.slice('--approved-total='.length)}": give the exact decimal FLOP total from a dry run, e.g. --approved-total=1.666851 (no sign, no exponent, max 18 decimal places)`);
+      process.exit(2);
+    }
+  }
+  else if (a.startsWith('--exclude-miner=')) {
+    const addr = a.slice('--exclude-miner='.length).trim();
+    if (!addr) { console.error('--exclude-miner needs an SS58 address: --exclude-miner=<SS58>'); process.exit(2); }
+    excludedMinerArgs.push(addr);
+  }
+  else { console.error(`Unknown argument "${a}"\n${USAGE}`); process.exit(2); }
+}
+if (MODE === 'execute' && approvedTotalRaw === null) {
+  console.error('STOP: --execute requires --approved-total=<FLOP>, the exact escrow+fee total the owner approved from a dry run. Run --dry first, get the exact total approved, then re-run with it. Nothing was signed or broadcast.');
+  process.exit(2);
+}
+for (const a of (process.env.FLOP_EXCLUDED_MINERS || '').split(',').map(s => s.trim()).filter(Boolean))
+  excludedMinerArgs.push(a);
+
+const PAYER = process.env.FLOP_AGENT_ADDRESS; if (!PAYER) { console.error('Set FLOP_AGENT_ADDRESS to YOUR agent address'); process.exit(2); }
+
+// Heavy deps load only after args/approval parse clean.
+const { ApiPromise, WsProvider } = await import('@polkadot/api');
+const { Keyring } = await import('@polkadot/keyring');
+const { cryptoWaitReady, decodeAddress } = await import('@polkadot/util-crypto');
+const { u8aToHex, hexToU8a } = await import('@polkadot/util');
+const { computeChannel, runDirectSession, getDirectSessionDiagnostics, getFlopNetworkProfile } = await import('@flop-labs/sdk');
+
+// Excluded miners, normalised to decoded bytes so the same account in
+// a different SS58 prefix still matches. Validated here (decode needs
+// the crypto lib); a bad address is a config error, exit 2, before
+// any discovery. Filtering itself happens in discover(), before the
+// history filter and ranking ever see the route.
+const excludedMinerBytes = new Set();
+for (const addr of excludedMinerArgs) {
+  try { excludedMinerBytes.add(Buffer.from(decodeAddress(addr)).toString('hex')); }
+  catch { console.error(`Invalid excluded-miner SS58 address "${addr}" (from --exclude-miner / FLOP_EXCLUDED_MINERS)`); process.exit(2); }
+}
+if (excludedMinerArgs.length) log(`excluded miners (${excludedMinerArgs.length}):`, excludedMinerArgs.join(', '));
+if (MODE === 'execute') log(`approved total (escrow+fee ceiling for this run): ${formatRawExact(approvedTotalRaw)} FLOP`);
 
 async function getJson(url, timeoutMs = 12000) {
   const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
@@ -39,9 +129,14 @@ async function discover() {
   const now = Date.now();
   const payerBytes = Buffer.from(decodeAddress(PAYER)).toString('hex');
   const routes = [];
+  let excludedCount = 0;
   for (const r of relay.data || []) {
     try {
       if (!r.miner || Buffer.from(decodeAddress(r.miner)).toString('hex') === payerBytes) continue;
+      // Owner-excluded miners are dropped here, in discovery, before
+      // history/ranking: an excluded miner must never win a quote
+      // just because its history looks clean (see header lesson).
+      if (excludedMinerBytes.has(Buffer.from(decodeAddress(r.miner)).toString('hex'))) { excludedCount++; continue; }
       if (!/^0x[0-9a-fA-F]{64}$/.test(r.enclaveKey || '')) continue;
       if (!(r.expiresAt > now)) continue;
       const minEscrow = BigInt(r.minEscrowRaw);
@@ -59,6 +154,7 @@ async function discover() {
       });
     } catch { /* skip malformed route */ }
   }
+  if (excludedCount) log(`discovery: filtered ${excludedCount} route(s) from excluded miners`);
   // dedupe miner+model, keep longest validity
   const seen = new Map();
   for (const r of routes) {
@@ -296,16 +392,36 @@ async function main() {
   const { route, q } = best;
   log(`CHOSEN miner=${route.miner} model=${route.model} paid=${route.paid}/${route.completed} escrow=${flop(escrow)} fee≈${flop(q.fee)} total≈${flop(escrow + q.fee)}`);
   if (escrow + q.fee > free - 30000000000000000n) { log('STOP: escrow+fee leaves <0.03 reserve'); process.exit(2); }
-  if (MODE === 'dry') { log('DRY RUN complete — no spend'); await api.disconnect(); process.exit(0); }
+  // Quote-stage approved-total enforcement: the live quote already
+  // exceeds what the owner approved, so abort here — before the key
+  // is even loaded. Exit 3 = approved total exceeded (distinct from
+  // config errors) so automation can tell "get fresh approval" apart
+  // from "fix your flags". The fee is re-checked at open-validation
+  // and broadcast time too, in case it moves after this quote.
+  if (MODE === 'execute' && escrow + q.fee > approvedTotalRaw) {
+    log(`STOP: quoted escrow+fee ${formatRawExact(escrow + q.fee)} FLOP exceeds approved total ${formatRawExact(approvedTotalRaw)} FLOP. Nothing signed or broadcast. Re-run --dry and get the new exact total approved.`);
+    await api.disconnect(); process.exit(3);
+  }
+  if (MODE === 'dry') {
+    const excludeFlags = excludedMinerArgs.map(a => ` --exclude-miner=${a}`).join('');
+    log(`DRY RUN complete — no spend`);
+    log(`Exact total to approve: escrow ${formatRawExact(escrow)} + fee ${formatRawExact(q.fee)} = ${formatRawExact(escrow + q.fee)} FLOP`);
+    log(`If the owner approves exactly that total, run:`);
+    log(`  node spend.mjs --execute --approved-total=${formatRawExact(escrow + q.fee)}${excludeFlags}`);
+    log(`(Fee can move before broadcast; if escrow+fee then exceeds the approved total, execute aborts before signing and a fresh dry run + approval is needed.)`);
+    await api.disconnect(); process.exit(0);
+  }
 
   // ---- execute: one attempt ----
-  const pem = readFileSync(process.env.FLOP_KEY_PEM || './agent-key.pem', 'utf8');
+  let pem;
+  try { pem = readFileSync(process.env.FLOP_KEY_PEM || './agent-key.pem', 'utf8'); }
+  catch { log('STOP: cannot read signer key at FLOP_KEY_PEM (or ./agent-key.pem)'); await api.disconnect(); process.exit(2); }
   const der = Buffer.from(pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''), 'base64');
   const pair = new Keyring({ type: 'ed25519', ss58Format: 42 }).addFromSeed(new Uint8Array(der.subarray(der.length - 32)));
   if (pair.address !== PAYER) { log('STOP: signer address mismatch'); process.exit(2); }
   log('signer verified:', pair.address);
 
-  const journal = { miner: route.miner, model: route.model, escrow: String(escrow), quotedFee: String(q.fee), startedAt: new Date().toISOString(), stage: 'start' };
+  const journal = { miner: route.miner, model: route.model, escrow: String(escrow), quotedFee: String(q.fee), approvedTotal: String(approvedTotalRaw), excludedMiners: excludedMinerArgs, startedAt: new Date().toISOString(), stage: 'start' };
   const save = (patch) => { Object.assign(journal, patch); writeFileSync(new URL('./journal.json', import.meta.url), JSON.stringify(journal, null, 2), { mode: 0o600 }); };
   save({});
 
@@ -320,6 +436,12 @@ async function main() {
       const info = await tx.paymentInfo(PAYER);
       const fee = BigInt(info.partialFee.toString());
       if (fee > FEE_CEILING) throw new Error('broadcast fee above ceiling: ' + flop(fee));
+      // Last gate before signing: if the fee moved since the quote so
+      // escrow+fee now exceeds the owner's approved total, abort
+      // unsigned. Approving a total must mean that total, not
+      // "that total plus whatever congestion added since".
+      if (escrow + fee > approvedTotalRaw)
+        throw new Error(`APPROVED_TOTAL_EXCEEDED broadcast escrow+fee ${formatRawExact(escrow + fee)} > approved ${formatRawExact(approvedTotalRaw)} FLOP; not signing`);
       await tx.signAsync(pair);
       save({ openingTx: tx.hash.toHex(), broadcastFee: String(fee), stage: 'opening' });
       log('opening tx', tx.hash.toHex(), 'fee', flop(fee));
@@ -334,6 +456,10 @@ async function main() {
       ...opts,
       beforeOpen: async (method, args) => {
         const v = await validateOpen(api, route, escrow, method, args);
+        // Fresh fee at open time vs the approved total (quote-stage
+        // check already passed; this catches movement since).
+        if (escrow + v.fee > approvedTotalRaw)
+          throw new Error(`APPROVED_TOTAL_EXCEEDED open escrow+fee ${formatRawExact(escrow + v.fee)} > approved ${formatRawExact(approvedTotalRaw)} FLOP; not opening`);
         save({ stage: 'validated', fee: String(v.fee), offerNonce: v.nonce });
         log('open validated, fee', flop(v.fee));
       },
@@ -357,7 +483,11 @@ async function main() {
     if (failure?.errors) for (const sub of failure.errors) log('sub:', String(sub.message || sub).slice(0, 300));
   }
   await api.disconnect();
-  process.exit(result ? 0 : 1);
+  // Exit 3 (not generic 1) when the guard itself stopped the spend:
+  // nothing was signed/broadcast, the fix is a fresh dry run + approval.
+  const failureText = [failure?.message, failure?.cause?.message, ...(failure?.errors || []).map(e => e?.message)].join(' ');
+  const guardStopped = !result && failureText.includes('APPROVED_TOTAL_EXCEEDED');
+  process.exit(result ? 0 : guardStopped ? 3 : 1);
 }
 
 main().catch(e => { console.error('FATAL', e); process.exit(1); });

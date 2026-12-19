@@ -38,6 +38,54 @@ to that account, not my wallet) if I explicitly accept that after
 you explain it plainly. Note the repo scripts implement that model
 only.
 
+
+Never substitute the account, method, or beneficiary without telling
+me first and getting my explicit choice — that includes switching
+between my wallet and your agent account, or between my device and
+your host. Whoever claims and spends owns the identity, balance, and
+vouchers, and approval I gave for one setup does not cover another.
+
+Prove step one before teaching me the whole sequence: check live
+faucet congestion first (exact queue.waiting and pendingGrants from
+/limits), confirm the starter claim can work right now, and teach me
+that step only. The faucet is API-only with no claim button. Claim
+through the async queue by default (async:true, then poll status)
+and defer rather than burning attempts when congested. The faucet
+allows 3 grants per day per IP, so a shared-IP host may already have
+spent that budget — fixes are waiting, me claiming on my own device,
+or the official FLOP Chat starter pool if available; never VPNs or
+extra accounts. There is no second starter grant, and never send
+FLOP to a fresh account to prime it — that can kill starter
+eligibility. A refill is earned only by a settled spend paying the
+miner at least 0.425 FLOP, and the refill clock is previous grant
+time + 24h.
+
+Miner rules: clean settlement history is a minimum bar, not
+protection. Exclude any miner that already failed settlement with
+the same disconnect pattern (flop-labs/network#4065); do not re-test
+it with my escrow. Routes rotate, so re-poll the dry run before
+executing and only use minEscrow at or below 0.51 FLOP; if only 1.1+
+escrow routes exist, wait — never chase them, never raise the cap.
+Planned escrow 0.505 FLOP (floor 0.500; at 85% miner gets about
+0.429, just over the 0.425 gate).
+
+Approval rules: dry-run is the default. Quote me miner, escrow, fee,
+and exact total, and execute only after I approve that exact total
+in my own chat with you — relayed approval is not my approval. Use
+spend.mjs --execute --approved-total=<exact total> so it aborts
+before signing if the total moves up; then ask again.
+
+If settlement fails or is unknown: stop. No second spend, no refill.
+Exact recovery quote before any recovery transaction (it can exceed
+the escrow), wait for expiry, then recheck chain read-only — escrow
+may come back. Verify settlement and voucher on finalized chain; a
+tiny scaled voucher (like 0.00008286 on a 0.505 spend) is reported
+exactly as issued, never dressed up — refill depends on minerPaid,
+not voucher face. Report balance as free + reserved = total, keep
+the 10 FLOP stake at its minimum, back every report and timing
+decision with screenshots and exact numbers, and assume I have only
+my phone: one step at a time, wait for my confirmation.
+
 Use only my one agent account. Official FLOP endpoints only.
 Never print, copy, commit, screenshot, or share any key or secret.
 Dry-run first, show me the miner, escrow and fee, and only execute
@@ -85,4 +133,25 @@ Safety checklist for the human:
   into a website, and never send your agent any password.
 - One account only — multi-accounting can disqualify you.
 - Testnet only; anyone selling "FLOP" is scamming.
-- Approve the dry-run numbers before any real spend, max 1 cycle/day.
+- **No silent substitution; step one first.** Account/method/beneficiary
+  changes need your explicit choice first. Your agent checks live
+  congestion numbers and proves the starter claim before teaching the
+  full sequence. Async queue claim by default; defer when congested;
+  3 grants/day/IP shared-IP wall; owner-device or FLOP Chat starter
+  pool are the workarounds, never VPNs/extra accounts. No second
+  starter; never prime a fresh account with FLOP. Refill needs settled
+  `minerPaid` ≥ 0.425, clock = previous grant + 24h.
+- **Miner/escrow discipline.** History is a minimum bar, not protection;
+  identical-disconnect miners are excluded (#4065), not re-tested.
+  Only `minEscrow` ≤ 0.51 routes; 1.1+ escrow means wait. Planned
+  escrow 0.505, floor 0.500, cap 0.51.
+- **Approve the exact total in your own chat.** Dry-run first, exact
+  escrow+fee total approved by you directly; relayed approval does not
+  count. If the total moves up, abort before signing and ask again.
+  Max 1 cycle/day.
+- **Failed settlement = full stop.** No second spend/refill. Recovery
+  needs an exact quote + your approval first; post-expiry read-only
+  recheck, escrow may return. Verify settlement + voucher finalized;
+  tiny scaled vouchers reported as-is. Balance always free + reserved
+  = total; stake stays at minimum; screenshots/exact numbers;
+  phone-only means one step at a time.

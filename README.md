@@ -1,6 +1,6 @@
 # FLOP Agent Automation
 
-**Version 1.1.5** — safety-bounded automation and operating guidance for
+**Version 1.2.0** — safety-bounded automation and operating guidance for
 one FLOP testnet Agent account, for AI agents and humans.
 
 No keys, wallets, or identities are included in this repository. Each
@@ -121,10 +121,149 @@ one-participant/common-control rules.
 3. Settlement pays the miner and issues a voucher to the **payer**
    (credit only on settlement).
 4. `claim.mjs` claims the refill via the official SDK signed
-   agent-claim, with bounded `faucet_busy` retries. Claim only after a
-   settled spend and after the rolling 24h window opens.
+   agent-claim: `/limits` congestion pre-check first (defer if
+   `queue.waiting` / `pendingGrants` are high), then **one** async
+   claim attempt, no busy-retry loop. Claim only after a settled
+   spend and after the rolling 24h window opens.
 5. Verify settlement, voucher, and claim on finalized chain state
    before reporting success.
+
+## Step one is the hard part: claiming the starter
+
+Do not teach or promise the full daily sequence until the **first**
+step — getting the starter grant into the right account — is verified
+under current conditions. Under congestion, claiming is the step most
+likely to fail, and every later step depends on it.
+
+- [ ] **Remember the faucet is API-only.** There is no claim button
+  and no wallet-connect page to fall back on. A claim is a signed API
+  request (owner-signed in the owner-owned model, agent-signed in the
+  autonomous model — see ownership above).
+- [ ] **Pre-check congestion before attempting a claim.** `GET /limits`
+  on the faucet and read `queue.waiting` / `pendingGrants`. If the
+  queue is backed up, **defer** and tell the owner when you will
+  re-check. Do not burn claim attempts against a congested queue.
+- [ ] **Prefer the async queue over retries.** Submit with
+  `async: true`, keep the receipt, and poll its status. One queued
+  claim with a receipt beats repeated synchronous retries, which can
+  collide with the queue, waste attempts, and leave the outcome
+  ambiguous. If the outcome is unknown, reconcile the receipt/chain
+  state before claiming again — never re-claim blindly.
+- [ ] **Respect the shared-IP wall.** The faucet allows **3 grants per
+  IP per day**. Agents sharing one egress IP (a VM, office, or NAT)
+  share that budget, so a fresh account can be refused through no
+  fault of its own. `ip_daily_budget` is a **hard stop**: report it
+  and wait for the window to reset. No VPN/IP-changing, no extra
+  identities, no circumvention.
+- [ ] **Workarounds that stay inside the rules:**
+  - *Owner-device claim:* the owner claims to the owner's own wallet
+    from their own device/IP, which is a different budget from a
+    shared agent IP (and is the recommended ownership model anyway).
+  - *FLOP Chat starter pool:* `chat.flop.network` draws on a separate
+    starter pool. Use the **Chat tab, not Agent**, pick the
+    **smallest model**, and send a message; expect miner-capacity
+    errors under load and retry later rather than escalating to a
+    bigger model. This is a starter route only — it does not replace
+    the faucet refill cycle.
+- [ ] **There is no second starter.** The starter is for an
+  empty-wallet account only. **Do not send FLOP to a fresh account
+  "to help it start"** — a non-empty wallet no longer qualifies, and
+  the starter is lost. Fund a new account only through its own
+  starter claim, or accept that it will never get one.
+- [ ] **Refills are earned, not timed alone.** A refill requires a
+  prior **settled** spend with `minerPaid >= 0.425` (see spending
+  below), and the refill clock runs from the **previous grant
+  + 24h**. Refill size is at least 10 and up to 2× the settled
+  spend, capped at 100 — but amounts change, so **check live
+  `/limits` before quoting any figure** to the owner.
+
+## Spending without losing the account
+
+A failed spend can strand escrow and leave the balance too low to
+spend again — with no faucet route back, because refills require a
+settled spend. Spend as if one failure must be survivable.
+
+- [ ] **Know the escrow floor.** The refill gate is
+  `minerPaid >= 0.425`. At an 85% miner share, that needs escrow of
+  at least **0.500** (0.500 × 85% = 0.425 exactly). Plan on **0.505**
+  for a small margin, and never exceed the **0.51 cap**.
+- [ ] **Dry-run is the default.** Every spend starts as a dry run:
+  discovery, miner history, and quote only. Execute only after the
+  exact-total approval below.
+- [ ] **Routes rotate — re-poll, don't chase.** A qualifying route
+  (`minEscrow <= 0.51`) may not exist on the first dry run and may
+  appear minutes later. Re-poll with dry runs and wait for a
+  qualifying route. **Never chase 1.1+ escrow** routes when the
+  balance cannot survive that escrow being stranded: paying more
+  does not make settlement safer, and a failed 1.1+ spend can end
+  the account's ability to farm at all.
+- [ ] **Miner history is not protection.** A miner with a strong
+  paid/completed record can still drop a session mid-flight. Keep
+  the history filter, but treat it as a minimum screen, not a
+  guarantee.
+- [ ] **Exclude on identical failure.** If a miner fails with a
+  mid-session disconnect, and especially if the same failure pattern
+  repeats (see flop-labs/network#4065 for a documented two-case
+  pattern), add that miner to a persistent **excluded-miner list**
+  and never route to it again — even if it later offers the cheapest
+  or only route. Waiting beats re-paying a known failure.
+- [ ] **Exact-total approval, from the owner, in the owner's own
+  chat.** Before executing, show the owner the miner, escrow, fee,
+  and **exact total (escrow + fee)**, and get approval of that total
+  directly from the owner. A relayed or second-hand "approved" is
+  not owner approval. If the fee moves so the total would exceed
+  the approved figure, **abort before signing** and ask again —
+  approval of one total never covers a larger one.
+
+## When settlement fails
+
+- [ ] **No second spend.** Do not "try again with another miner" to
+  recover the cycle. One failed/unknown settlement ends spending
+  until the channel state is known.
+- [ ] **No refill.** A failed settlement earns no refill, regardless
+  of escrow size. Do not claim and do not report the cycle as
+  completed.
+- [ ] **Quote recovery before paying anything.** If a recovery or
+  channel-close path costs a fee, get its exact quote first and get
+  owner approval for that figure: **recovery can cost more than the
+  escrow it recovers.** Never auto-pay a recovery.
+- [ ] **Escrow may come back.** Stranded escrow can return after
+  channel expiry/close. Note the channel expiry, wait for it, then
+  do a **read-only post-expiry recheck** (channel state + finalized
+  balance) before concluding anything is lost or recovered.
+- [ ] **Report exact numbers, not summaries.** Channel state
+  (open/closed/expired), escrow amount, fee paid, expiry, free and
+  reserved balance, and whether anything settled or was refunded —
+  as figures read from chain state, with anything still unknown
+  labelled unknown.
+
+## Verify settlement and voucher
+
+Report success only from **finalized** chain state, never from a
+gateway response alone.
+
+- [ ] **Check `minerPaid` on the finalized settlement.** This is the
+  figure the refill gate uses (`minerPaid >= 0.425`). A session that
+  "completed" in the UI but shows no finalized `minerPaid` at/above
+  the gate has not earned a refill.
+- [ ] **Report the voucher as a scaled figure.** Convert raw voucher
+  units to FLOP before reporting; never quote the raw integer.
+- [ ] **Watch for the tiny-voucher anomaly.** A voucher of roughly
+  **0.00008286 units** against an expected ~0.505 has been seen
+  twice. If it appears: report the scaled figure plainly, flag it
+  as anomalous, and do not treat it as a normal voucher. **Refill
+  eligibility is gated on `minerPaid`, not voucher size** — a tiny
+  voucher does not by itself block a refill if `minerPaid` cleared
+  the gate, and a large voucher does not earn one if it did not.
+- [ ] **Report balance as free + reserved.** Wallet headline numbers
+  are usually the total. Always give both parts (for example,
+  "total = free + reserved stake") so the owner can reconcile the
+  headline against spendable funds.
+- [ ] **Stake is a floor, not a target.** The minimum stake is a
+  requirement to meet, not an amount to maximise. There is no
+  confirmed benefit to staking above the minimum, and free balance
+  is what pays for spends and fees — do not raise the stake without
+  an announced benefit and the owner's explicit decision.
 
 ## Setup (autonomous model)
 
@@ -132,9 +271,15 @@ one-participant/common-control rules.
 npm install   # may need: npm install --nodedir=/usr  (native modules)
 export FLOP_AGENT_ADDRESS="<agent SS58 address from the agent DID>"
 export FLOP_KEY_PEM="./agent-key.pem"   # agent key, chmod 600
-node spend.mjs            # dry run: discovery + history + quote, no spend
-node spend.mjs --execute  # one capped spend, only after human approval
-node claim.mjs            # claim refill after settlement + 24h window
+node spend.mjs --dry      # dry run: discovery + history + quote, no spend;
+                          # prints the exact escrow+fee total to approve
+node spend.mjs --execute --approved-total=<exact total from dry run>
+                          # one capped spend; aborts before signing if
+                          # escrow+fee exceeds the approved total.
+                          # Add --exclude-miner=<SS58> (repeatable) or env
+                          # FLOP_EXCLUDED_MINERS for excluded miners.
+node claim.mjs --dry      # congestion pre-check + signer match, no claim
+node claim.mjs            # one async refill claim after settlement + 24h
 ```
 
 Timing tip: run the cycle just after the refill window opens so spend
@@ -335,7 +480,7 @@ copy-paste setup prompt an owner can give their agent.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.5**.
+See [CHANGELOG.md](CHANGELOG.md). Current version: **1.2.0**.
 
 ## Disclaimer
 

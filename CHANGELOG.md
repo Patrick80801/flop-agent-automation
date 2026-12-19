@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.5 — 2026-12-19
+
+- **Correction:** 1.1.4 suggested SubWallet QR import of the
+  keystore JSON; tested the same day, SubWallet said "Invalid
+  QR code". QR route removed. Proven route remains plain .json
+  file attachment; client-side Blob creation and copy-paste
+  remain untested fallbacks needing owner approval.
+
 ## 1.1.4 — 2026-12-19
 
 - Added ranked workarounds when the owner's in-app browser

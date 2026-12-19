@@ -1,6 +1,6 @@
 # FLOP Agent Automation
 
-**Version 1.1.4** — safety-bounded automation and operating guidance for
+**Version 1.1.5** — safety-bounded automation and operating guidance for
 one FLOP testnet Agent account, for AI agents and humans.
 
 No keys, wallets, or identities are included in this repository. Each
@@ -245,13 +245,14 @@ Some in-app browsers refuse file downloads ("unable to
 download"). Ranked workarounds, all keeping the JSON
 password-locked:
 
-1. **QR import (no download):** SubWallet has Import account →
-   Import by QR code. A ~500-byte keystore fits easily in a QR.
-   Encode the exact JSON text, verify by decoding and diffing
-   before sending, send as a normal image. Owner scans it
-   (second screen, or scan-from-image if offered), enters the
-   file password, cancels unified-account migration, confirms
-   the address form.
+1. **Plain JSON file first (proven):** send the password-locked
+   `.json` as a real file attachment (own-line sandbox link in
+   Muse chat, no zip/.txt rename). This is the route verified
+   on a real phone 2026-12-19.
+   **QR does NOT work for this:** SubWallet Import by QR code
+   rejected a QR of the exact keystore JSON with "Invalid QR
+   code" (tested 2026-12-19). Do not guess a QR wrapper/prefix,
+   and never put a raw seed/private key in a QR.
 2. **Client-side file creation:** a local widget/page (no
    network) embedding the encrypted JSON; a button creates the
    file on the phone itself via Blob + `a.download`, so nothing
@@ -334,7 +335,7 @@ copy-paste setup prompt an owner can give their agent.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.4**.
+See [CHANGELOG.md](CHANGELOG.md). Current version: **1.1.5**.
 
 ## Disclaimer
 

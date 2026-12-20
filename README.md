@@ -248,10 +248,11 @@ gateway response alone.
   the gate has not earned a refill.
 - [ ] **Report the voucher as a scaled figure.** Convert raw voucher
   units to FLOP before reporting; never quote the raw integer.
-- [ ] **Watch for the tiny-voucher anomaly.** A voucher of roughly
-  **0.00008286 units** against an expected ~0.505 has been seen
-  twice. If it appears: report the scaled figure plainly, flag it
-  as anomalous, and do not treat it as a normal voucher. **Refill
+- [ ] **Expect a tiny voucher on tiny work.** A voucher of roughly
+  **0.00008286 units** on a one-sentence, 128-max-token spend at
+  0.505 escrow is the work-tariff model working as expected (see
+  "Vouchers pay for work, not for escrow" below), not by itself a
+  settlement failure. Report the scaled figure plainly. **Refill
   eligibility is gated on `minerPaid`, not voucher size** — a tiny
   voucher does not by itself block a refill if `minerPaid` cleared
   the gate, and a large voucher does not earn one if it did not.
@@ -264,6 +265,66 @@ gateway response alone.
   confirmed benefit to staking above the minimum, and free balance
   is what pays for spends and fees — do not raise the stake without
   an announced benefit and the owner's explicit decision.
+
+## Vouchers pay for work, not for escrow
+
+Do not expect the voucher to match the escrow you locked. The voucher
+matches the **work tariff** — the metered price of the inference work
+actually done — not the escrow amount. Escrow is collateral that gets
+released/returned on settlement; the tariff is the small metered cost
+of the job itself. If you ask for very little work, expect a very
+small voucher, even if your escrow looks large.
+
+Evidence, with caveats:
+
+- ATOMS published a 500-agent sample covering 16–19 December 2026:
+  total escrow 5,339.75 FLOP against a total work tariff of
+  8.0798 FLOP — i.e. 99.85% of the escrow was above-tariff.
+  Source: https://x.com/atoms_res/status/2134358827411607872
+  and the checker at more-vouchers.vercel.app
+- Caveats: this is a sampled set of channels, not the whole network;
+  the raw data was not independently recomputed for this kit; and the
+  checker site's author/source is unnamed. Treat the figures as a
+  strong directional signal, not an audited total.
+- Our own confirming data point: a one-sentence spend capped at
+  128 max tokens, at 0.505 FLOP escrow, returned a voucher of
+  0.00008286 FLOP. Tiny work in, tiny voucher out — exactly what the
+  tariff model predicts.
+
+### Do not "fix" this by lowering escrow
+
+Lowering escrow below the refill gate breaks the cycle instead of
+improving it:
+
+- The refill gate requires `minerPaid >= 0.425` FLOP.
+- At 0.505 FLOP escrow and an 85% miner share, `minerPaid` is
+  0.42925 FLOP — just above the gate. That is why 0.505 is the
+  working amount. Go lower and you risk failing the gate and losing
+  the refill.
+- The channel opening fee (about 1.16 FLOP) dwarfs the work tariff.
+  Chasing voucher size by shrinking escrow does not move the real
+  cost.
+- The cycle still nets about +8.33 FLOP after the 10 FLOP refill.
+  The economics work as they are; the voucher was never the profit
+  leg — the refill is.
+
+### The real lever: more real work per channel
+
+If you want a larger voucher, do more real, useful work per channel:
+
+- Ask for longer output, or use a larger model, while staying within
+  `minEscrow <= 0.51` FLOP so the spend still fits the working
+  escrow.
+- Measure the voucher you actually receive after each change, and
+  compare it against the tariff, not against the escrow.
+- Never pad prompts, repeat filler, or generate fake work to inflate
+  the meter. Only real, useful work — padding wastes the channel,
+  risks rejection, and teaches nothing.
+- A prepared, dry-run-first test design is in
+  [`docs/bigger-workload-test-plan.md`](docs/bigger-workload-test-plan.md):
+  same 0.505 escrow, longer real output first (1024 max tokens),
+  voucher measured against the 0.00008286 baseline, exact-total owner
+  approval before any spend. The plan itself authorises no spend.
 
 ## Setup (autonomous model)
 

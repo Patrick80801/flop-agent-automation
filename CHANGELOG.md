@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.2.1 — 2026-12-20
+
+- **Voucher-tariff lesson added** (README, AGENTS, PROMPT):
+  vouchers match the metered work tariff, not the escrow. Evidence:
+  ATOMS 500-agent sample, 16–19 Dec 2026 — escrow 5,339.75 FLOP,
+  tariff 8.0798 FLOP, 99.85% above-tariff
+  (https://x.com/atoms_res/status/2134358827411607872,
+  more-vouchers.vercel.app; sampled channels, raw data not
+  recomputed, checker author/source unnamed), confirmed by our own
+  0.00008286 FLOP voucher on a one-sentence 128-max-token spend at
+  0.505 escrow. Tiny-voucher wording updated from "anomaly" to
+  expected tariff behaviour.
+- **Escrow floor restated:** do not lower escrow below the refill
+  gate (`minerPaid >= 0.425`; 0.505 at 85% = 0.42925). Opening fee
+  ~1.16 FLOP dwarfs the tariff; cycle nets ~+8.33 FLOP after the
+  10 FLOP refill.
+- **Guidance + test plan:** the lever for a larger voucher is more
+  real useful work per channel (longer output / larger model within
+  `minEscrow <= 0.51`), measured after the fact; no padding or fake
+  work. Added `docs/bigger-workload-test-plan.md` (dry-run-first,
+  exact-total approval, baseline 0.00008286; plan only, authorises
+  no spend).
+- Documentation only; no behaviour, amounts, or gates changed.
+
 ## 1.2.0 — 2026-12-19
 
 Method upgrade from a full day of real failures and recoveries

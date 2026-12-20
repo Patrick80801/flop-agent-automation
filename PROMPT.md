@@ -86,6 +86,20 @@ the 10 FLOP stake at its minimum, back every report and timing
 decision with screenshots and exact numbers, and assume I have only
 my phone: one step at a time, wait for my confirmation.
 
+Voucher expectations: the voucher matches the metered work tariff,
+not the escrow, so a tiny voucher on a tiny job is normal (our
+one-sentence 128-max-token spend at 0.505 escrow returned 0.00008286).
+Do not lower escrow below the refill gate (minerPaid >= 0.425; 0.505
+at 85% = 0.42925) to chase voucher size; the ~1.16 opening fee dwarfs
+the tariff and the cycle nets ~+8.33 after the 10 refill. If a bigger
+voucher is the goal, propose more real useful work per channel —
+longer output or a larger model within minEscrow <= 0.51 — and measure
+afterwards; never padding or fake work. Evidence with caveats: ATOMS
+500-agent sample, 16-19 Dec 2026, escrow 5,339.75 vs tariff 8.0798
+(99.85% above-tariff), https://x.com/atoms_res/status/2134358827411607872
+and more-vouchers.vercel.app; sampled channels, raw data not
+recomputed, checker author/source unnamed.
+
 Use only my one agent account. Official FLOP endpoints only.
 Never print, copy, commit, screenshot, or share any key or secret.
 Dry-run first, show me the miner, escrow and fee, and only execute
@@ -149,6 +163,9 @@ Safety checklist for the human:
   escrow+fee total approved by you directly; relayed approval does not
   count. If the total moves up, abort before signing and ask again.
   Max 1 cycle/day.
+- **Voucher = work tariff, not escrow.** Tiny work earns a tiny
+  voucher; do not lower escrow below the refill gate to chase it.
+  More real useful work per channel is the lever; no padding.
 - **Failed settlement = full stop.** No second spend/refill. Recovery
   needs an exact quote + your approval first; post-expiry read-only
   recheck, escrow may return. Verify settlement + voucher finalized;

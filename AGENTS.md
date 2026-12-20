@@ -198,10 +198,11 @@ ask your owner.
    vs the 0.425 gate) and voucher issued to the payer, exact amount
    and units. Neither substitutes for the other; neither is verified
    from a gateway response alone.
-   - **Tiny-voucher anomaly:** a voucher can appear scaled far below
-     the spend (observed ≈0.00008286 against 0.505 escrow, twice).
-     Report it exactly as issued, scaled, labelled anomalous; never
-     present it as worth the escrow. Refill is gated by `minerPaid`,
+   - **Tiny voucher on tiny work:** a voucher can be far below the
+     escrow (observed ≈0.00008286 on a one-sentence 128-max-token
+     spend at 0.505 escrow) because vouchers match the work tariff,
+     not escrow. Report it exactly as issued, scaled; never present
+     it as worth the escrow, and do not call it a failure by itself. Refill is gated by `minerPaid`,
      not voucher face amount.
 5. After the refill window opens (previous grant + 24h):
    `node claim.mjs` — congestion pre-check, then one async attempt.
@@ -209,6 +210,32 @@ ask your owner.
    balance, agent status (Pending/Active), errors — and which account
    holds them.
 
+
+## Voucher tariff rule (learned 1.2.1)
+
+- Vouchers match the metered **work tariff**, not the escrow.
+  Never report a small voucher as a settlement failure by itself;
+  first compare it against the amount of work actually requested.
+- Reference sample (ATOMS, 500 agents, 16–19 Dec 2026): escrow
+  5,339.75 FLOP, tariff 8.0798 FLOP, 99.85% above-tariff.
+  Sources: https://x.com/atoms_res/status/2134358827411607872 and
+  more-vouchers.vercel.app. Caveats: sampled channels only, raw
+  data not independently recomputed, checker author/source unnamed.
+- Confirming case: one-sentence, 128-max-token spend at 0.505 escrow
+  returned a 0.00008286 FLOP voucher. Expected under the tariff
+  model, not an anomaly.
+- **Never lower escrow below the refill gate.** The gate is
+  `minerPaid >= 0.425`; 0.505 escrow at 85% gives
+  `minerPaid = 0.42925`. Do not propose or execute a lower-escrow
+  spend to "match" the voucher.
+- Remember the cost structure: opening fee ~1.16 FLOP dwarfs the
+  tariff; the cycle nets ~+8.33 FLOP after the 10 FLOP refill.
+  Judge a cycle by net after refill, not by voucher size.
+- To grow the voucher, increase **real useful work per channel**
+  (longer output and/or larger model) within `minEscrow <= 0.51`,
+  then measure the resulting voucher. No padding, no filler, no
+  fake work, ever. Test design:
+  `docs/bigger-workload-test-plan.md` (plan only, no spend authorised).
 
 ## Failed or unknown settlement
 

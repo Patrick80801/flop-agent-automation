@@ -6,16 +6,23 @@
 // Guards, and the lessons behind them:
 // 1. Congestion pre-check: GET https://faucet.flop.network/limits
 //    before claiming. Claiming into a saturated faucet queue just
-//    adds load and burns the attempt; deferring costs nothing but
+//    adds load; deferring costs nothing but
 //    time. Defer when faucet.agent.queue.waiting >= 68 or
-//    faucet.pendingGrants >= 218
-//    (thresholds observed where claims stopped settling promptly;
-//    override with FLOP_CLAIM_MAX_WAITING / FLOP_CLAIM_MAX_PENDING).
+//    faucet.pendingGrants >= 218. Those cutoffs are THIS KIT'S
+//    clean-dip heuristic, NOT an official FLOP rule and not a
+//    guarantee (override: FLOP_CLAIM_MAX_WAITING /
+//    FLOP_CLAIM_MAX_PENDING). Also defer if /limits reports
+//    signingHeld=true; signingHeld=false does not reliably predict
+//    the signing fence, and a missing field is unknown, not false.
 // 2. ONE async claim POST per run, retryBusy:false. The old
-//    busy-retry loop hammered a busy faucet up to 6 times per run —
-//    exactly the behaviour that makes congestion worse for everyone,
-//    including you. A busy/refused answer means stop, wait, and let
-//    a later run re-check /limits first.
+//    busy-retry loop hammered a busy faucet up to 6 times per run.
+//    faucet_busy / signing_held reserve nothing: a later retry of
+//    the same claim must reuse the SAME nonce/request after
+//    retryAfterSeconds, never a fresh nonce (only a full-queue
+//    failed nonce takes a higher nonce). This script does not
+//    auto-retry; it saves the result (incl. nonce when returned)
+//    for that same-nonce retry. signing_held is a hard stop here;
+//    retrying it needs explicitly owner-amended bounds.
 // 3. Hard stops with distinct exit codes so automation (and humans)
 //    can tell "wait and retry later" from "stop, something is wrong":
 //      0  claim succeeded (or --dry checks passed)
@@ -24,10 +31,13 @@
 //         blindly re-claim (a second claim may double-spend the slot)
 //      7  claim refused (other reason)
 //     10  deferred: faucet congested, no claim POST was made
-//     11  ip_daily_budget — hard stop, retrying today will not help
+//     11  ip_daily_budget — hard stop (3/IP/rolling 24h; wait
+//         the refusal's retryAfterSeconds, no fixed clock reset)
 //     12  chat_challenge — hard stop, needs the interactive path
 //     13  faucet_busy — single attempt refused as busy; later run
 //     14  /limits unreadable — fail closed, no claim POST was made
+//     15  signing_held — hard stop, nothing reserved; same-nonce
+//         retry only under explicitly owner-amended bounds
 // Modes: (default) limits pre-check + signer match + one claim attempt
 //        --dry     limits pre-check + signer match only, no claim POST
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -85,7 +95,12 @@ async function limitsPreCheck() {
     log(`STOP: /limits response missing faucet.agent.queue.waiting/faucet.pendingGrants (keys: ${Object.keys(j || {}).join(',')}); failing closed, no claim POST made.`);
     process.exit(14);
   }
-  log(`faucet limits: queue.waiting=${waiting} (defer >= ${MAX_WAITING}), pendingGrants=${pending} (defer >= ${MAX_PENDING})`);
+  const signingHeld = j?.faucet?.signingHeld ?? j?.faucet?.agent?.signingHeld ?? j?.signingHeld;
+  log(`faucet limits: queue.waiting=${waiting} (defer >= ${MAX_WAITING}), pendingGrants=${pending} (defer >= ${MAX_PENDING}), signingHeld=${signingHeld === undefined ? 'not reported (unknown, not false)' : signingHeld}`);
+  if (signingHeld === true) {
+    log('DEFER: signingHeld=true; no claim POST made. Wait, then re-check /limits.');
+    process.exit(10);
+  }
   if (waiting >= MAX_WAITING || pending >= MAX_PENDING) {
     log('DEFER: faucet congested; no claim POST made. Wait for the queue to drain, then run again (the pre-check runs every time).');
     process.exit(10);
@@ -127,17 +142,22 @@ if (result.success) { log('CLAIM_SUCCESS'); process.exit(0); }
 // Classify hard stops first: these must never fall through to a
 // generic "refused, try again" path. Reason may arrive as
 // result.reason, result.outcome, or inside an error string.
-const reasonText = [result.reason, result.outcome, result.error].filter(Boolean).join(' ');
+const reasonText = [result.reason, result.outcome, result.code, result.error].filter(Boolean).join(' ');
+const retryAfter = result.retryAfterSeconds ?? result.retry_after_seconds ?? result.retryAfter;
+const retryNote = retryAfter !== undefined ? ` retryAfterSeconds=${retryAfter}` : '';
 if (result.outcome === 'unknown' || reasonText.includes('unknown')) {
   log('CLAIM_UNKNOWN stop, reconcile with same nonce', result.nonce); process.exit(4);
 }
 if (reasonText.includes('ip_daily_budget')) {
-  log('CLAIM_HARD_STOP ip_daily_budget: daily budget for this IP is spent; retrying today will not help.'); process.exit(11);
+  log(`CLAIM_HARD_STOP ip_daily_budget: 3 grants/IP/rolling 24h spent; hard stop until retryAfterSeconds elapses.${retryNote}`); process.exit(11);
 }
 if (reasonText.includes('chat_challenge')) {
   log('CLAIM_HARD_STOP chat_challenge: faucet wants the interactive chat path; this script will not loop against it.'); process.exit(12);
 }
+if (reasonText.includes('signing_held')) {
+  log(`CLAIM_HARD_STOP signing_held: nothing reserved. Hard stop under current bounds; same-nonce retry only under explicitly owner-amended bounds, after retryAfterSeconds, with a fresh /limits check.${retryNote} nonce=${result.nonce ?? 'not returned'}`); process.exit(15);
+}
 if (reasonText.includes('faucet_busy')) {
-  log('CLAIM_BUSY faucet_busy: single attempt refused as busy; no retry loop. A later run re-checks /limits first.'); process.exit(13);
+  log(`CLAIM_BUSY faucet_busy: nothing reserved; no retry loop. Later retry of this claim reuses the SAME nonce after retryAfterSeconds and re-checks /limits first.${retryNote} nonce=${result.nonce ?? 'not returned'}`); process.exit(13);
 }
 log('CLAIM_REFUSED', result.reason || result.error); process.exit(7);

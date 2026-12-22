@@ -58,7 +58,16 @@ extra accounts. There is no second starter grant, and never send
 FLOP to a fresh account to prime it — that can kill starter
 eligibility. A refill is earned only by a settled spend paying the
 miner at least 0.425 FLOP, and the refill clock is previous grant
-time + 24h.
+time + 24h rolling window/cooldown. Live limits (2026-12-22):
+starter 5, refill 10, cap 100/rolling 24h, cooldown 86400s, min
+spend 0.425; the multiplier "2" field is undefined in docs — never
+teach refill as 2x escrow. Congestion cutoffs waiting<68 /
+pendingGrants<218 are a heuristic, not an official rule; also check
+signingHeld == false when reported (unreliable predictor).
+faucet_busy and signing_held (nothing reserved) retry with the SAME
+nonce after retryAfterSeconds, never a fresh nonce; signing_held is
+a hard stop unless I explicitly amend bounds; ip_daily_budget is a
+hard stop until its retryAfterSeconds.
 
 Miner rules: clean settlement history is a minimum bar, not
 protection. Exclude any miner that already failed settlement with
@@ -67,7 +76,8 @@ it with my escrow. Routes rotate, so re-poll the dry run before
 executing and only use minEscrow at or below 0.51 FLOP; if only 1.1+
 escrow routes exist, wait — never chase them, never raise the cap.
 Planned escrow 0.505 FLOP (floor 0.500; at 85% miner gets about
-0.429, just over the 0.425 gate).
+0.429, just over the 0.425 gate) — 0.505 is our choice, not an
+official FLOP amount.
 
 Approval rules: dry-run is the default. Quote me miner, escrow, fee,
 and exact total, and execute only after I approve that exact total
@@ -86,8 +96,8 @@ the 10 FLOP stake at its minimum, back every report and timing
 decision with screenshots and exact numbers, and assume I have only
 my phone: one step at a time, wait for my confirmation.
 
-Voucher expectations: the voucher matches the metered work tariff,
-not the escrow, so a tiny voucher on a tiny job is normal (our
+Voucher expectations: voucher = min(escrow, Gn x 2e-8) — it matches
+metered work (Gn), not the escrow, so a tiny voucher on a tiny job is normal (our
 one-sentence 128-max-token spend at 0.505 escrow returned 0.00008286).
 Do not lower escrow below the refill gate (minerPaid >= 0.425; 0.505
 at 85% = 0.42925) to chase voucher size; the ~1.16 opening fee dwarfs
@@ -142,8 +152,9 @@ Safety checklist for the human:
   matching address is the proof. In SubWallet's Import network,
   the provider URL must be exactly `wss://testnet.flop.network/`
   with the trailing slash; SubWallet's headline balance is the
-  free + reserved total, and the 10 FLOP agent stake is a minimum
-  with no confirmed benefit to raising it. Never screenshot or paste a key
+  free + reserved total, and the 10 FLOP agent stake stays at
+  exactly 10 (no confirmed benefit to raising; Pending does not
+  block vouchers/refills, activation payoff unverified). Never screenshot or paste a key
   into a website, and never send your agent any password.
 - One account only — multi-accounting can disqualify you.
 - Testnet only; anyone selling "FLOP" is scamming.
@@ -154,21 +165,27 @@ Safety checklist for the human:
   3 grants/day/IP shared-IP wall; owner-device or FLOP Chat starter
   pool are the workarounds, never VPNs/extra accounts. No second
   starter; never prime a fresh account with FLOP. Refill needs settled
-  `minerPaid` ≥ 0.425, clock = previous grant + 24h.
+  `minerPaid` ≥ 0.425, clock = previous grant + 24h rolling/cooldown
+  (live: starter 5, refill 10, cap 100/24h, cooldown 86400s,
+  multiplier 2 undefined — not 2x escrow). Clean-dip 68/218 is a
+  heuristic, not official; check signingHeld == false (unreliable).
+  faucet_busy/signing_held retry same nonce; signing_held hard stop
+  unless owner-amended; ip_daily_budget hard stop.
 - **Miner/escrow discipline.** History is a minimum bar, not protection;
   identical-disconnect miners are excluded (#4065), not re-tested.
   Only `minEscrow` ≤ 0.51 routes; 1.1+ escrow means wait. Planned
-  escrow 0.505, floor 0.500, cap 0.51.
+  escrow 0.505 (our choice, not official), floor 0.500, cap 0.51.
 - **Approve the exact total in your own chat.** Dry-run first, exact
   escrow+fee total approved by you directly; relayed approval does not
   count. If the total moves up, abort before signing and ask again.
   Max 1 cycle/day.
-- **Voucher = work tariff, not escrow.** Tiny work earns a tiny
+- **Voucher = min(escrow, Gn x 2e-8), not escrow.** Tiny work earns a tiny
   voucher; do not lower escrow below the refill gate to chase it.
   More real useful work per channel is the lever; no padding.
 - **Failed settlement = full stop.** No second spend/refill. Recovery
   needs an exact quote + your approval first; post-expiry read-only
   recheck, escrow may return. Verify settlement + voucher finalized;
   tiny scaled vouchers reported as-is. Balance always free + reserved
-  = total; stake stays at minimum; screenshots/exact numbers;
+  = total; stake stays at exact minimum 10 (Pending does not block
+  vouchers/refills; activation payoff unverified); screenshots/exact numbers;
   phone-only means one step at a time.

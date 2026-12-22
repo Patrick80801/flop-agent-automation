@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.2.2 — 2026-12-22
+
+- **Clark swarm corrections folded in** (Issue #1 by amalooker/Clark,
+  verified against live `/limits` and settled records): same-nonce
+  retry for `faucet_busy`/`signing_held` (nothing reserved; fresh
+  nonce teaching was wrong; only full-queue failed nonce goes
+  higher; unknown = same nonce); `signing_held` hard stop unless
+  explicitly owner-amended, `signingHeld == false` added to the
+  dip pre-check (unreliable predictor, noted); clean-dip cutoffs
+  `waiting < 68` / `pendingGrants < 218` labelled heuristic, not
+  official; refill live limits (starter 5, refill 10, cap
+  100/rolling 24h, cooldown 86400s, min spend 0.425, multiplier `2`
+  undefined — not 2× escrow); voucher `min(escrow, Gn × 2e-8)`;
+  0.505 labelled this kit's choice, not official; stake exactly
+  10/keep 10, Pending does not block vouchers/refills, activation
+  payoff unverified; `ip_daily_budget` rolling-24h hard stop.
+- `claim.mjs`: `signingHeld` pre-check defer, `signing_held` hard-stop
+  exit 15, same-nonce wording on busy/unknown, retryAfter surfaced.
+- README current-version line corrected (was stale at 1.2.0).
+
 ## 1.2.1 — 2026-12-20
 
 - **Voucher-tariff lesson added** (README, AGENTS, PROMPT):

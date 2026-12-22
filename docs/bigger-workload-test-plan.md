@@ -23,7 +23,10 @@ All comparisons in this test are against these numbers. Do not substitute a diff
 
 ## 2. Lesson driving the test
 
-**Voucher follows metered work tariff, not escrow.**
+**Voucher follows metered work, not escrow:**
+`voucher = min(escrow, Gn × 2e-8)` (corrected 2026-12-22; escrow
+binds only if escrow < Gn × 2e-8). Planned escrow 0.505 is this
+kit's choice to clear the refill gate, not an official amount.
 
 Evidence: ATOMS 500-agent sample — voucher size tracked the metered work / tariff, not the size of escrow locked.
 
@@ -127,7 +130,7 @@ One attempt means one option is run, not all three. Default choice: **Option 1 a
    - Record actual output (tokens if reported, completeness of the useful task) and the voucher granted.
    - Compute the success metrics in §6.
 6. **Refill:**
-   - Refill only after grant + 24h **and** verification of the settlement/voucher. Check live limits first; one bounded claim; no spend/register/stake before refill.
+   - Refill only after grant + 24h rolling/cooldown **and** verification of the settlement/voucher. Check live limits first (2026-12-22: starter 5, refill 10, cap 100/rolling 24h, cooldown 86400s, min spend 0.425, multiplier 2 undefined); clean-dip 68/218 is a heuristic, not official, plus `signingHeld == false` when reported (unreliable predictor); one bounded claim — `faucet_busy`/`signing_held` retry same nonce after `retryAfterSeconds` (`signing_held` hard stop unless owner-amended), `ip_daily_budget` hard stop; no spend/register/stake before refill. Stake stays exactly 10; Pending does not block vouchers/refills.
    - If settlement did not finalise or voucher was not granted, there is no refill assumption — report the state and wait for expiry/settlement resolution.
 
 ## 6. Success metrics

@@ -38,9 +38,12 @@ ask your owner.
   - Wallet `signRaw` wraps messages in `<Bytes>…</Bytes>`; the faucet
     may refuse with `claim_signature_invalid`. Then stop and report
     the exact error. Never fall back to asking for a seed/key/password.
-  - Faucet refusals: `faucet_busy` → wait stated `retryAfterSeconds`;
-    `ip_daily_budget` / `unknown` / chat challenge → hard stop and
-    report. No VPN/IP-changing or extra identities.
+  - Faucet refusals: `faucet_busy` / `signing_held` (nothing
+    reserved) → retry **same nonce/request** after stated
+    `retryAfterSeconds`, never a fresh nonce for the same claim;
+    `signing_held` is a hard stop unless bounds are explicitly
+    owner-amended. `ip_daily_budget` / `unknown` / chat challenge →
+    hard stop and report. No VPN/IP-changing or extra identities.
 - **Autonomous agent-account model:** you claim/spend/register from
   your own agent account. Identity, balance, stake, and vouchers then
   belong to that account, not the owner's wallet. Use only with the
@@ -65,8 +68,12 @@ ask your owner.
   wallet can lose starter eligibility; the starter must be the first
   funds in, claimed by the account meant to own it.
 - **Refill rule.** Earned only by a settled spend with
-  `minerPaid >= 0.425` FLOP. Clock = previous grant time + 24h (not
-  calendar day, not spend time). Below gate or clock not run out: no
+  `minerPaid >= 0.425` FLOP. Clock = previous grant time + 24h
+  rolling window/cooldown (not calendar day, not spend time). Live
+  `/limits` 2026-12-22: starter 5, refill 10, cap 100/rolling 24h,
+  cooldown 86400s, min refill spend 0.425, multiplier field `2`
+  undefined in docs — settled `minerPaid >= 0.425` unlocked the
+  full 10, not 2× escrow. Below gate or clock not run out: no
   claim; report exact `minerPaid` and earliest refill time.
 
 ## Claiming under congestion
@@ -80,18 +87,31 @@ ask your owner.
   conditions as "busy"/"quiet" without the numbers.
   `claim.mjs` does this pre-check and defers (exit 10) at
   `queue.waiting >= 68` or `pendingGrants >= 218` by default.
+  **Those cutoffs are this kit's heuristic, not an official FLOP
+  rule or a guarantee.** Also require `signingHeld == false` when
+  `/limits` reports it; that field does not reliably predict the
+  signing fence.
 - **Async queue is the default.** Submit `async: true`, keep the
   receipt, poll status. One submission, then polls. Unknown outcome:
-  reconcile from status/chain first, never submit a second claim blind.
+  reconcile from status/chain first, never submit a second claim
+  blind. Carve-out: `faucet_busy`/`signing_held` (nothing reserved)
+  retry same nonce after `retryAfterSeconds` (`signing_held` only
+  owner-amended).
 - **Shared-IP budget: 3 grants/day/IP.** A shared agent host may find
   it spent by others; that is timing, not a reason for accounts or IP
   changes. Workarounds in order: wait for reset; owner claims on
   owner's own device/IP; official FLOP Chat starter pool (separate
   pool — Chat tab, smallest model) if currently available, terms
   verified in the official interface first. No VPN/IP rotation.
-- Refusals: `faucet_busy` → wait stated `retryAfterSeconds`, later run
-  re-checks `/limits` first; `ip_daily_budget` / `unknown` / chat
-  challenge → hard stop, report exact error + congestion numbers.
+- Refusals: `faucet_busy` (queue busy) and `signing_held` (503,
+  nothing reserved) → retry the **same nonce/request** after
+  `retryAfterSeconds` (fresh-nonce retry teaching was wrong; only a
+  full-queue failed nonce takes a higher nonce; unknown outcome =
+  same nonce). `signing_held` is a hard stop under current bounds,
+  retryable only under explicitly owner-amended bounds. Later run
+  re-checks `/limits` first. `ip_daily_budget` (3/IP/day rolling
+  24h; reset only from refusal `retryAfterSeconds`) / `unknown` /
+  chat challenge → hard stop, report exact error + numbers.
 
 ## Secrets
 
@@ -147,10 +167,12 @@ ask your owner.
     failing.
   - SubWallet headline balance = free + reserved total. Report both
     (e.g. 52.24 total = 42.244234 free + 10 reserved stake).
-  - 10 FLOP agent stake is the minimum (`depositStake` can raise
-    it; above-minimum is withdrawable; minimum release unspecified).
-    No confirmed benefit to staking more; do not raise it without
-    an announced benefit and owner decision.
+  - 10 FLOP agent stake is the exact minimum — **keep it at 10**
+    (`depositStake` can raise it; above-minimum is withdrawable;
+    minimum release unspecified). No confirmed benefit to staking
+    more; do not raise it without an announced benefit and owner
+    decision. Pending does not block vouchers/refills; only the
+    FLOP authority flips Pending → Active, payoff unverified.
 
 ## Bounds
 
@@ -177,7 +199,8 @@ ask your owner.
   cannot survive losing is not a route.
 - **Escrow sizing.** Floor 0.500 FLOP (85% miner share pays exactly
   the 0.425 refill gate, zero margin); planned 0.505 (≈0.429
-  minerPaid); cap 0.51. Never plan below 0.505.
+  minerPaid); cap 0.51. Never plan below 0.505. 0.505 is this
+  kit's choice for the refill gate, not an official FLOP amount.
 - Check live faucet `/limits` before quoting grant/refill amounts;
   they change.
 
@@ -211,9 +234,11 @@ ask your owner.
    holds them.
 
 
-## Voucher tariff rule (learned 1.2.1)
+## Voucher tariff rule (learned 1.2.1, formula corrected 1.2.2)
 
-- Vouchers match the metered **work tariff**, not the escrow.
+- Vouchers match the metered **work tariff**, not the escrow:
+  `voucher = min(escrow, Gn × 2e-8)` for metered/verified work
+  `Gn`. Maximise real useful work within cap, not escrow/padding.
   Never report a small voucher as a settlement failure by itself;
   first compare it against the amount of work actually requested.
 - Reference sample (ATOMS, 500 agents, 16–19 Dec 2026): escrow
